@@ -1,0 +1,16 @@
+# Ambientes Virtuais
+venv/
+env/
+
+# Cache do Python
+__pycache__/
+*.pyc
+
+# Banco de dados local do Keycloak (Não enviar para o Github!)
+dados_keycloak/
+
+# Arquivos de sistema operacional
+.DS_Store
+
+secret
+
