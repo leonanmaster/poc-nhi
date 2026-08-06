@@ -9,6 +9,7 @@ Em vez de conceder à IA acesso irrestrito a bancos de dados, este projeto imple
 * **Orquestração Agêntica:** CrewAI.
 * **Provedor de Identidade (IdP):** Keycloak (Docker).
 * **Recurso Protegido (API):** FastAPI + Python + JWT Validation.
+* **Banco de Dados:** SQLite integrado via ORM SQLAlchemy.
 * **Protocolos:** OAuth 2.0 (Client Credentials Grant) e OpenID Connect (OIDC).
 
 ## ⚙️ Como executar este projeto localmente
@@ -44,7 +45,7 @@ Em vez de conceder à IA acesso irrestrito a bancos de dados, este projeto imple
    ```
 2. Instale as dependências da API:
    ```bash
-   pip install fastapi uvicorn PyJWT cryptography requests
+   pip install fastapi uvicorn PyJWT cryptography requests sqlalchemy
    ```
 3. Inicie o servidor da API (ela fará o download das chaves públicas do Keycloak para validar o JWT):
    ```bash
@@ -61,6 +62,9 @@ Em vez de conceder à IA acesso irrestrito a bancos de dados, este projeto imple
    ```bash
    python3 agente.py
    ```
+
+## 🗄️ Persistência de Dados (SQLite)
+A API não utiliza dados mockados estáticos. Ela se conecta a um banco de dados relacional SQLite (`banco.db`) utilizando o ORM SQLAlchemy. A injeção de dependência (`Depends`) garante que o ciclo de vida da conexão com o banco seja gerenciado de forma segura a cada requisição HTTP da IA.
 
 ## 🔒 Trilha de Auditoria (O que observar)
 Ao executar o agente, observe o terminal onde a API está rodando. Você não verá um acesso anônimo, mas sim um log de auditoria criptograficamente validado comprovando o conceito:

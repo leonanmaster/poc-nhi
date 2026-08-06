@@ -6,11 +6,14 @@ env/
 __pycache__/
 *.pyc
 
-# Banco de dados local do Keycloak (Não enviar para o Github!)
+# Banco de dados local do Keycloak 
 dados_keycloak/
 
 # Arquivos de sistema operacional
 .DS_Store
 
+# Secret do meu agente
 secret
 
+# Banco 
+banco.db

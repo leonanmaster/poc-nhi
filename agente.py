@@ -53,7 +53,7 @@ agente_bancario = Agent(
 
 # Criando a Tarefa
 tarefa_consulta = Task(
-    description='Consulte o saldo do cliente de ID "123" usando a sua ferramenta e faça um breve resumo amigável do resultado.',
+    description='Consulte o saldo do cliente de ID "456" usando a sua ferramenta e faça um breve resumo amigável do resultado.',
     expected_output='Um texto informando o saldo atual do cliente.',
     agent=agente_bancario
 )

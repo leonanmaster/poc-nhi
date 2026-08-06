@@ -1,8 +1,51 @@
 
 from fastapi import FastAPI, Depends, HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import create_engine, Column, String, Float
+from sqlalchemy.orm import declarative_base, sessionmaker, Session
 import jwt
 import requests
+
+# CONFIGURAÇÃO DO BD (SQLite)
+# =================================================================
+SQLALCHEMY_DATABASE_URL = "sqlite:///./banco.db"
+
+# connect_args={"check_same_thread": False} é necessário apenas no SQLite com FastAPI
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+# Define a tabela
+class ClienteDB(Base):
+    __tablename__ = "clientes"
+    id_cliente = Column(String, primary_key=True, index=True)
+    saldo = Column(Float, default=0.0)
+
+# Cria o arquivo fisico 'banco.db' e as tabelas
+Base.metadata.create_all(bind=engine)
+
+def popular_banco():
+    db = SessionLocal()
+    # Verifica se a tabela está vazia antes de inserir
+    if db.query(ClienteDB).count() == 0:
+        db.add_all([
+            ClienteDB(id_cliente="123", saldo=5430.00),
+            ClienteDB(id_cliente="456", saldo=1200.50),
+            ClienteDB(id_cliente="789", saldo=89.90)
+        ])
+        db.commit()
+        print("[SISTEMA] Banco SQLite criado e clientes mock inseridos.")
+    db.close()
+
+popular_banco()
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+# =================================================================
 
 app = FastAPI()
 security = HTTPBearer()
@@ -46,16 +89,24 @@ def verificar_token(credenciais: HTTPAuthorizationCredentials = Security(securit
         raise HTTPException(status_code=401, detail="Token inválido, adulterado ou expirado")
 
 @app.get("/saldo/{id_cliente}")
-def consultar_saldo(id_cliente: str, token_payload: dict = Depends(verificar_token)):
+def consultar_saldo(
+    id_cliente: str, 
+    token_payload: dict = Depends(verificar_token),
+    db: Session = Depends(get_db)
+):
     nhi_id = token_payload.get('azp', token_payload.get('clientId', 'Identidade Desconhecida'))
 
     # Verifica escopo
     escopos_do_token = token_payload.get("scope", "")
     print(f"\n[RAIO-X] Escopos presentes neste token: {escopos_do_token}")
-    
     if "read:saldo" not in escopos_do_token:
         print(f"[BLOQUEADO] O agente '{nhi_id}' tentou acessar sem o escopo 'read:saldo'.")
         raise HTTPException(status_code=403, detail="Permissão negada. Escopo insuficiente.")
+
+    # Consulta ao BD
+    cliente = db.query(ClienteDB).filter(ClienteDB.id_cliente == id_cliente).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente não encontrado.")
     
     # Gerando a trilha de auditoria exigida na PoC
     print(f"\n[AUDITORIA] Acesso autorizado!")
@@ -63,8 +114,8 @@ def consultar_saldo(id_cliente: str, token_payload: dict = Depends(verificar_tok
     print(f"---------------------------------------------------------\n")
     
     return {
-        "cliente": id_cliente,
-        "saldo_disponivel": "R$ 5.430,00",
+        "cliente": cliente.id_cliente,
+        "saldo_disponivel": f"R$ {cliente.saldo:.2f}",
         "acessado_por": nhi_id,
         "status_seguranca": "Autorizado via NHI Efêmera"
     }
