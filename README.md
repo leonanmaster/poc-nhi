@@ -21,10 +21,7 @@ Em vez de conceder à IA acesso irrestrito a bancos de dados, este projeto imple
 
 ### Passo 1: Subir a Infraestrutura (Keycloak)
 1. Clone este repositório:
-   ```bash
-   git clone [https://github.com/SEU_USUARIO/poc-nhi.git](https://github.com/SEU_USUARIO/poc-nhi.git)
-   cd poc-nhi
-   ```
+
 2. Inicie o contêiner do Keycloak:
    ```bash
    docker compose up -d
