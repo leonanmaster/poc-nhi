@@ -1,68 +1,81 @@
-# 🛡️ Agentic AI & Zero Trust: Autenticação M2M com Keycloak
+# PoC: IA Agêntica com Identidades Não-Humanas (NHI) e Zero Trust
 
-Este repositório contém uma Prova de Conceito (PoC) que demonstra como aplicar princípios de **Zero Trust** e **Privilégio Mínimo (PoLP)** em agentes autônomos de Inteligência Artificial. 
+Esta Prova de Conceito (PoC) implementa uma arquitetura de segurança baseada em **Zero Trust** e **Segregação de Funções (SoD)** para Agentes Autônomos (CrewAI) que operam como Identidades Não-Humanas (NHI). 
 
-Em vez de conceder à IA acesso irrestrito a bancos de dados, este projeto implementa uma **Identidade Não-Humana (NHI)** gerenciada por um Provedor de Identidade (IdP). A IA utiliza ferramentas que solicitam credenciais efêmeras via OAuth 2.0 antes de consumir uma API protegida.
+O projeto demonstra como múltiplos agentes de IA podem interagir de forma segura com recursos corporativos (FastAPI + SQLite), autenticando-se via Keycloak utilizando o fluxo OAuth 2.0 *Client Credentials Grant* (M2M) e validando dados via contratos rígidos (Pydantic).
 
-## 🚀 Arquitetura e Tecnologias
-* **Cérebro (IA):** Llama 3.1 rodando localmente via [Ollama](https://ollama.com/).
-* **Orquestração Agêntica:** CrewAI.
-* **Provedor de Identidade (IdP):** Keycloak (Docker).
-* **Recurso Protegido (API):** FastAPI + Python + JWT Validation.
-* **Banco de Dados:** SQLite integrado via ORM SQLAlchemy.
-* **Protocolos:** OAuth 2.0 (Client Credentials Grant) e OpenID Connect (OIDC).
+## 🏗️ Arquitetura e Princípios
 
-## ⚙️ Como executar este projeto localmente
+*   **Identidades Não-Humanas (NHI):** Agentes de IA não compartilham credenciais. Cada agente possui seu próprio `client_id` e `client_secret`.
+*   **Segregação de Funções (SoD):** A arquitetura divide responsabilidades em agentes distintos:
+    *   **Agente Bancário:** Acesso estritamente de leitura (Consulta de Saldo).
+    *   **Agente de Operações:** Acesso estritamente de escrita (Criação, Atualização e Deleção de Clientes).
+*   **Zero Trust (Resource Server):** A API (FastAPI) não confia na IA. Cada requisição exige um token JWT efêmero. A API valida a assinatura criptográfica do Keycloak e verifica a existência do escopo exato para a operação tentada.
+*   **Contratos Rígidos (LLM Guardrails):** Uso de `BaseTool` e Pydantic (`args_schema`) para forçar o LLM local (Llama 3.1) a formatar os parâmetros corretamente antes de acionar a rede.
 
-### Pré-requisitos
-* [Docker](https://www.docker.com/) e Docker Compose instalados.
-* [Python 3.12+](https://www.python.org/) instalado.
-* [Ollama](https://ollama.com/) instalado com o modelo Llama 3.1 (`ollama pull llama3.1`).
+---
 
-### Passo 1: Subir a Infraestrutura (Keycloak)
-1. Clone este repositório:
+## ⚙️ Pré-requisitos e Tecnologias
 
-2. Inicie o contêiner do Keycloak:
-   ```bash
-   docker compose up -d
-   ```
-3. Acesse `http://localhost:8080` (Usuário: `admin`, Senha: `admin`).
-4. **Configure o Keycloak:**
-   * Crie um Realm chamado `Agentic-AI`.
-   * Crie um Client scope chamado `read:saldo` (Ative a opção *Include in token scope*).
-   * Crie um Client chamado `agente-financeiro` (Ative *Client authentication* e *Service accounts roles*).
-   * Vá na aba *Client scopes* do `agente-financeiro`, adicione o `read:saldo` e torne-o **Default**.
-   * Vá na aba *Credentials* do cliente e copie o **Client Secret**.
+*   **Python 3.10+**
+*   **Ollama:** Rodando o modelo `llama3.1` na porta `11434`.
+*   **Keycloak:** Rodando (via Docker ou local) na porta `8080`.
+*   **Bibliotecas:** `crewai`, `fastapi`, `uvicorn`, `sqlalchemy`, `pydantic`, `pyjwt`, `requests`, `cryptography`.
 
-### Passo 2: Configurar e Subir a API (Resource Server)
-1. Crie um ambiente virtual e ative-o:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-2. Instale as dependências da API:
-   ```bash
-   pip install fastapi uvicorn PyJWT cryptography requests sqlalchemy
-   ```
-3. Inicie o servidor da API (ela fará o download das chaves públicas do Keycloak para validar o JWT):
-   ```bash
-   uvicorn api:app --reload --port 8000
-   ```
+---
 
-### Passo 3: Executar a IA Agêntica
-1. Abra um novo terminal, ative o ambiente virtual e instale as dependências da IA:
-   ```bash
-   pip install crewai pydantic requests
-   ```
-2. Edite o arquivo `agente.py` e cole o **Client Secret** copiado do Keycloak na variável indicada na ferramenta `ApiSaldoTool`.
-3. Execute o agente:
-   ```bash
-   python3 agente.py
-   ```
+## 🔐 Configuração do Keycloak (Identity Provider)
 
-## 🗄️ Persistência de Dados (SQLite)
-A API não utiliza dados mockados estáticos. Ela se conecta a um banco de dados relacional SQLite (`banco.db`) utilizando o ORM SQLAlchemy. A injeção de dependência (`Depends`) garante que o ciclo de vida da conexão com o banco seja gerenciado de forma segura a cada requisição HTTP da IA.
+Para que a API e os Agentes funcionem, configure o Keycloak seguindo exatamente estes passos no realm `Agentic-AI`:
 
-## 🔒 Trilha de Auditoria (O que observar)
-Ao executar o agente, observe o terminal onde a API está rodando. Você não verá um acesso anônimo, mas sim um log de auditoria criptograficamente validado comprovando o conceito:
-`[LOG] A Identidade Não-Humana 'agente-financeiro' (Escopos: read:saldo) consultou o saldo do cliente 123.`
+### 1. Criação dos Client Scopes
+*   Crie um escopo chamado `read:saldo` (Type: None, Include in token scope: **On**).
+*   Crie um escopo chamado `write:clientes` (Type: None, Include in token scope: **On**).
+
+### 2. Criação do Cliente de Leitura (`agente-financeiro`)
+*   **Client ID:** `agente-financeiro`
+*   **Capability config:** 
+    *   Client authentication: **On**
+    *   Authorization: **Off**
+    *   Standard flow: **Off** (IAs não usam navegador)
+    *   Service account roles: **On** (Ativa o fluxo M2M)
+*   **Login settings:** Deixe tudo em branco.
+*   **Client scopes:** Adicione `read:saldo` como **Optional** (ou Default).
+*   **Credentials:** Copie o `Client secret` gerado e cole na `ApiSaldoTool`.
+
+### 3. Criação do Cliente de Escrita (`agente-financeiro-CUD`)
+*   **Client ID:** `agente-financeiro-CUD`
+*   **Capability config:** Client authentication **On**, Standard flow **Off**, Service account roles **On**.
+*   **Client scopes:** Adicione `write:clientes` como **Optional**.
+*   **Credentials:** Copie o `Client secret` gerado e cole nas ferramentas de Criação, Atualização e Deleção.
+
+---
+
+## 🚀 Como Executar o Projeto
+
+O projeto é dividido em dois terminais operando simultaneamente.
+
+### Passo 1: Iniciar o Resource Server (FastAPI)
+Em um terminal, ative seu ambiente virtual e suba a API. O FastAPI criará automaticamente o banco de dados SQLite (`banco.db`) e populará clientes fictícios na primeira execução.
+
+```bash
+source venv/bin/activate
+uvicorn api_2:app --reload --port 8000
+```
+*A API ficará escutando nas rotas GET (`/saldo/{id}`), POST (`/clientes`), PUT (`/clientes/{id}`) e DELETE (`/clientes/{id}`).*
+
+### Passo 2: Iniciar a Tripulação de Agentes (CrewAI)
+Em um segundo terminal, ative o ambiente virtual e execute o script orquestrador da IA:
+
+```bash
+source venv/bin/activate
+python3 agente_2.py
+```
+
+### O Fluxo de Execução (Processo Sequencial)
+Ao rodar o agente, o CrewAI orquestrará a seguinte sequência de eventos:
+1.  **Ordem das Tarefas:** Baseado na configuração da `Crew`, o **Agente de Operações** agirá primeiro executando as ações CUD (Criação, Atualização, Exclusão).
+2.  **Planejamento CUD:** O LLM validará os dados no Pydantic, obterá o token com escopo `write:clientes` e fará requisições POST/PUT/DELETE na API.
+3.  **Auditoria:** O terminal da API exibirá o `[RAIO-X]` do token e gerará logs de auditoria mostrando a NHI realizando as operações.
+4.  **Repasse de Contexto:** O Agente de Operações relata o sucesso para a equipe.
+5.  **Validação Final:** O **Agente Bancário** assume, obtém o token com escopo `read:saldo`, consome o método GET e consolida a resposta amigável informando os novos saldos.
