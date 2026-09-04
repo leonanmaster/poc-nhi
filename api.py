@@ -3,6 +3,7 @@ from fastapi import FastAPI, Depends, HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, Column, String, Float
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
+from pydantic import BaseModel
 import jwt
 import requests
 
@@ -87,6 +88,40 @@ def verificar_token(credenciais: HTTPAuthorizationCredentials = Security(securit
     except Exception as erro:
         print(f"[ALERTA] Tentativa de acesso bloqueada: {erro}")
         raise HTTPException(status_code=401, detail="Token inválido, adulterado ou expirado")
+
+class ClienteNovo(BaseModel):
+    id_cliente: str
+    saldo: float
+
+@app.post("/clientes")
+def criar_cliente(
+    cliente: ClienteNovo, 
+    token_payload: dict = Depends(verificar_token),
+    db: Session = Depends(get_db)
+):
+    nhi_id = token_payload.get('azp', token_payload.get('clientId', 'Identidade Desconhecida'))
+
+    escopos_do_token = token_payload.get("scope", "")
+    print(f"\n[RAIO-X] Escopos presentes neste token: {escopos_do_token}")
+    if "write:clientes" not in escopos_do_token:
+        print(f"[BLOQUEADO] O agente '{nhi_id}' tentou GRAVAR sem o escopo 'write:clientes'.")
+        raise HTTPException(status_code=403, detail="Permissão negada. Escopo insuficiente.")
+
+    # verifica se o cliente ja existe
+    cliente_existente = db.query(ClienteDB).filter(ClienteDB.id_cliente == cliente.id_cliente).first()
+    if cliente_existente:
+        raise HTTPException(status_code=400, detail="Cliente já cadastrado.")
+    
+    novo_cliente_db = ClienteDB(id_cliente=cliente.id_cliente, saldo=cliente.saldo)
+    db.add(novo_cliente_db)
+    db.commit()
+    
+    print(f"\n[AUDITORIA] Operação de Escrita (CUD) Autorizada!")
+    print(f"[LOG] A Identidade Não-Humana '{nhi_id}' INSERIU o cliente {cliente.id_cliente} no banco.")
+    print(f"---------------------------------------------------------\n")
+    
+    return {"status": "sucesso", "mensagem": f"Cliente {cliente.id_cliente} criado no banco de dados."}
+    
 
 @app.get("/saldo/{id_cliente}")
 def consultar_saldo(
