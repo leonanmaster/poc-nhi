@@ -20,7 +20,7 @@ class ApiSaldoTool(BaseTool):
         dados_auth = {
             "grant_type": "client_credentials",
             "client_id": "agente-financeiro",
-            "client_secret": "",
+            "client_secret": "MvET6QsMbtB11e8KhnAneMZ7QE1MSelinUz5EtskqCLwjapNDaNriCGz2IPx8kXuy4C0k7WpO5p234SrHSijID",
             "scope": "read:saldo" # Agente pede que seu escopo venha no token
         }
         
@@ -54,7 +54,7 @@ class ApiCriarClienteTool(BaseTool):
         dados_auth = {
             "grant_type": "client_credentials",
             "client_id": "agente-financeiro-CUD",
-            "client_secret": "",
+            "client_secret": "yBnEt8vZvseEUXG451DCoptBr2kKGDHBrsWlXUvR1XeIEB4AFwdlz4KDHNALI8UIKR5fBKsDab7rMIjR7tnzcO",
             "scope": "write:clientes" # Agente pede que seu escopo venha no token
         }
         
@@ -73,9 +73,75 @@ class ApiCriarClienteTool(BaseTool):
         except Exception as e:
             return f"Erro de acesso: {str(e)}"
 
+# Contrato Pydantic para a IA
+class AtualizarClienteSchema(BaseModel):
+    id_cliente: str = Field(..., description="O ID único do cliente que será atualizado.")
+    novo_saldo: float = Field(..., description="O novo valor numérico do saldo do cliente.")
+
+class ApiAtualizarClienteTool(BaseTool):
+    name: str = "Atualizar Saldo do Cliente"
+    description: str = "Usa a Identidade Não-Humana (NHI) para alterar/atualizar o saldo de um cliente já existente."
+    args_schema: type[BaseModel] = AtualizarClienteSchema
+    
+    def _run(self, id_cliente: str, novo_saldo: float) -> str:
+        url_token = "http://localhost:8080/realms/Agentic-AI/protocol/openid-connect/token"
+        dados_auth = {
+            "grant_type": "client_credentials",
+            "client_id": "agente-financeiro-CUD",
+            "client_secret": "yBnEt8vZvseEUXG451DCoptBr2kKGDHBrsWlXUvR1XeIEB4AFwdlz4KDHNALI8UIKR5fBKsDab7rMIjR7tnzcO",
+            "scope": "write:clientes" 
+        }
+        
+        try:
+            resp_token = requests.post(url_token, data=dados_auth)
+            resp_token.raise_for_status()
+            token = resp_token.json().get("access_token")
+            
+            # Aponta para a nova rota PUT
+            url_api = f"http://localhost:8000/clientes/{id_cliente}"
+            headers = {"Authorization": f"Bearer {token}"}
+            
+            resp_api = requests.put(url_api, headers=headers, json={"novo_saldo": novo_saldo})
+            return resp_api.text
+        except Exception as e:
+            return f"Erro de acesso: {str(e)}"
+
+class DeletarClienteSchema(BaseModel):
+    id_cliente: str = Field(..., description="O ID único do cliente que será deletado do sistema.")
+
+class ApiDeletarClienteTool(BaseTool):
+    name: str = "Deletar Cliente"
+    description: str = "Usa a Identidade Não-Humana (NHI) para deletar um cliente existente no banco de dados."
+    args_schema: type[BaseModel] = DeletarClienteSchema
+    
+    def _run(self, id_cliente: str) -> str:
+        url_token = "http://localhost:8080/realms/Agentic-AI/protocol/openid-connect/token"
+        dados_auth = {
+            "grant_type": "client_credentials",
+            "client_id": "agente-financeiro-CUD",
+            "client_secret": "yBnEt8vZvseEUXG451DCoptBr2kKGDHBrsWlXUvR1XeIEB4AFwdlz4KDHNALI8UIKR5fBKsDab7rMIjR7tnzcO",
+            "scope": "write:clientes" 
+        }
+        
+        try:
+            resp_token = requests.post(url_token, data=dados_auth)
+            resp_token.raise_for_status()
+            token = resp_token.json().get("access_token")
+            
+            # Aponta para a nova rota DELETE
+            url_api = f"http://localhost:8000/clientes/{id_cliente}"
+            headers = {"Authorization": f"Bearer {token}"}
+            
+            resp_api = requests.delete(url_api, headers=headers)
+            return resp_api.text
+        except Exception as e:
+            return f"Erro de acesso: {str(e)}"
+        
 # Instancia a ferramenta
 ferramenta_saldo = ApiSaldoTool()
 ferramenta_CUD_criar_cliente = ApiCriarClienteTool()
+ferramenta_CUD_editar_saldo = ApiAtualizarClienteTool()
+ferramenta_CUD_deletar_cliente = ApiDeletarClienteTool()
 
 # Definindo os Agentes
 agente_bancario = Agent(
@@ -91,28 +157,40 @@ agente_operacoes = Agent(
     role='Operador de Banco de Dados Autônomo',
     goal='Criar, atualizar e deletar registros de clientes no banco',
     backstory='Você é uma IA restrita focada apenas em modificação de dados autorizados.',
-    tools=[ferramenta_CUD_criar_cliente], # APENAS ESCRITA
+    tools=[ferramenta_CUD_criar_cliente, ferramenta_CUD_editar_saldo, ferramenta_CUD_deletar_cliente], # APENAS ESCRITA
     llm=llm_local,
     verbose=True
 )
 
 # Criando as Tarefas
 tarefa_consulta = Task(
-    description='Consulte o saldo do cliente de ID "1" usando a sua ferramenta correta e faça um breve resumo amigável do resultado.',
+    description='Consulte o saldo do cliente de ID "2" usando a sua ferramenta correta e faça um breve resumo amigável do resultado.',
     expected_output='Um texto informando o saldo atual do cliente.',
     agent=agente_bancario
 )
 
 tarefa_criacao = Task(
-    description='Crie um cliente de ID "1" e saldo "0" usando a sua ferramenta correta.',
+    description='Crie um cliente de ID "2" e saldo "0" usando a ferramenta correta.',
     expected_output='Um texto informando se o cliente foi criado',
+    agent=agente_operacoes
+)
+
+tarefa_edicao = Task(
+    description='Edite o saldo do cliente de ID "2" para "1000" usando a ferramenta correta.',
+    expected_output='Um texto informando se o saldo foi alterado',
+    agent=agente_operacoes
+)
+
+tarefa_delete = Task(
+    description='Delete o cliente de ID "2" usando a ferramenta correta.',
+    expected_output='Um texto informando se o cliente foi deletado',
     agent=agente_operacoes
 )
 
 # Iniciando a Execução
 equipe = Crew(
     agents=[agente_operacoes, agente_bancario], 
-    tasks=[tarefa_criacao, tarefa_consulta] 
+    tasks=[tarefa_criacao, tarefa_edicao, tarefa_delete, tarefa_consulta] 
 )
 
 print("\n Iniciando a IA Agêntica...\n")

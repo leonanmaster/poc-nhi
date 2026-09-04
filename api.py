@@ -121,7 +121,37 @@ def criar_cliente(
     print(f"---------------------------------------------------------\n")
     
     return {"status": "sucesso", "mensagem": f"Cliente {cliente.id_cliente} criado no banco de dados."}
+
+class ClienteAtualizar(BaseModel):
+    novo_saldo: float
+
+@app.put("/clientes/{id_cliente}")
+def atualizar_saldo(
+    id_cliente: str, 
+    dados: ClienteAtualizar,
+    token_payload: dict = Depends(verificar_token),
+    db: Session = Depends(get_db)
+):
+    nhi_id = token_payload.get('azp', token_payload.get('clientId', 'Identidade Desconhecida'))
+
+    escopos_do_token = token_payload.get("scope", "")
+    print(f"\n[RAIO-X] Escopos presentes neste token: {escopos_do_token}")
+    if "write:clientes" not in escopos_do_token:
+        print(f"[BLOQUEADO] O agente '{nhi_id}' tentou ATUALIZAR sem o escopo 'write:clientes'.")
+        raise HTTPException(status_code=403, detail="Permissão negada. Escopo insuficiente.")
+
+    cliente = db.query(ClienteDB).filter(ClienteDB.id_cliente == id_cliente).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente não encontrado.")
     
+    cliente.saldo = dados.novo_saldo
+    db.commit()
+    
+    print(f"\n[AUDITORIA] Operação de Atualização (CUD) Autorizada!")
+    print(f"[LOG] A Identidade Não-Humana '{nhi_id}' ATUALIZOU o saldo do cliente {id_cliente} para {dados.novo_saldo}.")
+    print(f"---------------------------------------------------------\n")
+    
+    return {"status": "sucesso", "mensagem": f"Saldo do cliente {id_cliente} atualizado para {dados.novo_saldo}."}
 
 @app.get("/saldo/{id_cliente}")
 def consultar_saldo(
@@ -154,3 +184,30 @@ def consultar_saldo(
         "acessado_por": nhi_id,
         "status_seguranca": "Autorizado via NHI Efêmera"
     }
+
+@app.delete("/clientes/{id_cliente}")
+def deletar_cliente(
+    id_cliente: str, 
+    token_payload: dict = Depends(verificar_token),
+    db: Session = Depends(get_db)
+):
+    nhi_id = token_payload.get('azp', token_payload.get('clientId', 'Identidade Desconhecida'))
+
+    escopos_do_token = token_payload.get("scope", "")
+    print(f"\n[RAIO-X] Escopos presentes neste token: {escopos_do_token}")
+    if "write:clientes" not in escopos_do_token:
+        print(f"[BLOQUEADO] O agente '{nhi_id}' tentou DELETAR sem o escopo 'write:clientes'.")
+        raise HTTPException(status_code=403, detail="Permissão negada. Escopo insuficiente.")
+
+    cliente = db.query(ClienteDB).filter(ClienteDB.id_cliente == id_cliente).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente não encontrado.")
+    
+    db.delete(cliente)
+    db.commit()
+    
+    print(f"\n[AUDITORIA] Operação de Exclusão (CUD) Autorizada!")
+    print(f"[LOG] A Identidade Não-Humana '{nhi_id}' DELETOU o cliente {id_cliente} do banco.")
+    print(f"---------------------------------------------------------\n")
+    
+    return {"status": "sucesso", "mensagem": f"Cliente {id_cliente} removido do banco de dados."}
