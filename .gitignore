@@ -2,6 +2,9 @@
 venv/
 env/
 
+logs/
+auditoria_agentes.log
+
 # Cache do Python
 __pycache__/
 *.pyc
@@ -13,7 +16,7 @@ dados_keycloak/
 .DS_Store
 
 # Secret do meu agente
-secret
+.env
 
 # Banco 
 banco.db
