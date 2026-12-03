@@ -156,9 +156,11 @@ ferramenta_CUD_criar_cliente = ApiCriarClienteTool()
 ferramenta_CUD_editar_saldo = ApiAtualizarClienteTool()
 ferramenta_CUD_deletar_cliente = ApiDeletarClienteTool()
 
-def log_auditoria_passo(passo):
-    # O 'passo' contém detalhes da ferramenta acionada e os parâmetros (ex: id_cliente)
-    logging.info(f"[EXECUÇÃO DE FERRAMENTA] Dados da ação: {passo}")
+def log_auditoria_leitor(passo):
+    logging.info(f"[AGENTE LEITOR - agente-financeiro] Ação interceptada: {passo}")
+
+def log_auditoria_escritor(passo):
+    logging.info(f"[AGENTE ESCRITOR - agente-financeiro-CUD] Ação interceptada: {passo}")
 
 # Definindo os Agentes
 agente_bancario = Agent(
@@ -168,7 +170,7 @@ agente_bancario = Agent(
     tools=[ferramenta_saldo], # APENAS LEITURA
     llm=llm_local,
     verbose=True,
-    step_callback=log_auditoria_passo # Injeta a função de auditoria aqui
+    step_callback=log_auditoria_leitor # Injeta a função de auditoria aqui
 )
 
 agente_operacoes = Agent(
@@ -178,7 +180,7 @@ agente_operacoes = Agent(
     tools=[ferramenta_CUD_criar_cliente, ferramenta_CUD_editar_saldo, ferramenta_CUD_deletar_cliente], # APENAS ESCRITA
     llm=llm_local,
     verbose=True,
-    step_callback=log_auditoria_passo # Injeta a função de auditoria aqui
+    step_callback=log_auditoria_escritor # Injeta a função de auditoria aqui
 )
 
 # Criando as Tarefas
